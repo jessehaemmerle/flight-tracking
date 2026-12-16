@@ -25,7 +25,7 @@ export function drawProfile(canvas: HTMLCanvasElement, history: HistoryPoint[]) 
   const pts = history.filter((p) => Number.isFinite(p.altFt));
   ctx.font = '10px "B612", system-ui';
   if (pts.length < 2) {
-    ctx.fillStyle = "#63768f";
+    ctx.fillStyle = "#7a8ea8";
     ctx.fillText("Verlauf wird aufgezeichnet …", 4, h / 2);
     return;
   }
@@ -41,7 +41,7 @@ export function drawProfile(canvas: HTMLCanvasElement, history: HistoryPoint[]) 
 
   // Grid every 10 000 ft.
   ctx.strokeStyle = "rgba(150,182,220,0.12)";
-  ctx.fillStyle = "#63768f";
+  ctx.fillStyle = "#7a8ea8";
   ctx.lineWidth = 1;
   for (let a = 0; a <= maxAlt; a += maxAlt > 25000 ? 10000 : 5000) {
     const y = Math.round(YA(a)) + 0.5;
@@ -83,7 +83,7 @@ export function drawProfile(canvas: HTMLCanvasElement, history: HistoryPoint[]) 
     ctx.fillText(`${Math.round(maxSpd / 1.1)} kt`, w - 2, YS(maxSpd / 1.1) + 3);
     ctx.textAlign = "left";
   }
-  ctx.fillStyle = "#63768f";
+  ctx.fillStyle = "#7a8ea8";
   ctx.fillText(fmtClock(t0), padL, h - 3);
   ctx.textAlign = "right";
   ctx.fillText(fmtClock(t1), w - padR, h - 3);
