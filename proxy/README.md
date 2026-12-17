@@ -1,6 +1,8 @@
 # Luftlage-Proxy
 
-Kleiner Server, der die Flugdaten-APIs für die Luftlage-Seite abfragt und die Antworten mit Freigabe (CORS) für die Seite zurückgibt. Er ist nötig, wenn die Anbieter direkte Anfragen aus dem Browser nicht zulassen.
+Kleiner Server, der die Flugdaten-APIs für die Luftlage-Seite abfragt und die Antworten mit Freigabe (CORS) für die Seite zurückgibt. Er ist nötig, weil mehrere Anbieter direkte Anfragen aus dem Browser nicht zulassen.
+
+Gemessen am 17.12.2026 mit `Origin: https://jessehaemmerle.github.io`: adsb.lol, adsb.fi und hexdb.io senden keinen Freigabe-Header, OpenSky gibt nur die eigene Domain frei. adsbdb, airplanes.live und planespotters.net geben jede Domain frei.
 
 - Leitet nur eine feste Liste von Anfragen weiter (`routes.mjs`). Andere Ziele lehnt er ab, er ist also kein offener Proxy.
 - Speichert Antworten zwischen: Positionen 4 s, Flugzeugdaten 1 Tag, Routen 1 h. Gleichzeitige gleiche Anfragen bündelt er zu einer. Kartenausschnitte rundet er auf ein 0,25°-Raster, damit benachbarte Besucher denselben Zwischenspeicher nutzen.
