@@ -29,6 +29,7 @@ import { SettingsPanel } from "./ui/settingsPanel";
 import { Toasts } from "./ui/toasts";
 import { escapeHtml as e, flightLevel, fmtAgo, fmtAltitude, fmtSpeed, fmtInt } from "./util/format";
 import { altitudeCss } from "./util/colors";
+import { lastRoute } from "./data/proxy";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const veil = $("veil");
@@ -248,7 +249,7 @@ async function main() {
     const sub = $("status-sub");
     if (st.state === "live") {
       main.textContent = "Live";
-      sub.textContent = `${st.provider.name}, ${fmtAgo(Date.now() - (st.lastUpdate ?? Date.now()))}`;
+      sub.textContent = `${st.provider.name}${lastRoute() === "proxy" ? " über Proxy" : ""}, ${fmtAgo(Date.now() - (st.lastUpdate ?? Date.now()))}`;
     } else if (st.state === "demo") {
       main.textContent = "Demo-Daten";
       sub.textContent = feed.currentMode === "auto" ? "Live-Quellen nicht erreichbar" : "Simulation";

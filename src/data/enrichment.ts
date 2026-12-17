@@ -2,6 +2,7 @@
 // a route and a photo. Every source is optional: failures fall through to the
 // next source, results (including "nothing found") are cached.
 import { HttpError } from "./providers/index";
+import { fetchVia } from "./proxy";
 
 export interface AircraftDetails {
   registration?: string;
@@ -140,7 +141,7 @@ async function fetchJson(url: string, signal?: AbortSignal): Promise<Json | unde
   const sig = signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout;
   let res: Response;
   try {
-    res = await fetch(url, { signal: sig, headers: { Accept: "application/json" } });
+    res = await fetchVia(url, { signal: sig, headers: { Accept: "application/json" } });
   } catch (e) {
     if (!(e instanceof DOMException && e.name === "AbortError" && signal?.aborted)) {
       hostDownUntil.set(host, Date.now() + 120_000);

@@ -1,0 +1,15 @@
+{
+  "name": "luftlage-proxy",
+  "private": true,
+  "version": "1.0.0",
+  "description": "CORS proxy with caching for the Luftlage flight tracker",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

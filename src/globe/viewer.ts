@@ -15,6 +15,7 @@ import {
   WebMercatorTilingScheme,
 } from "cesium";
 import type { MapStyle } from "../settings";
+import { CARTO_API_KEY } from "../config";
 
 // No Cesium ion services are used; an empty token keeps it from nagging.
 Ion.defaultAccessToken = "";
@@ -25,16 +26,18 @@ export interface Globe {
   setLighting(on: boolean): void;
 }
 
-const STYLES: Record<MapStyle, { url: string; subdomains?: string[]; credit: string; maxLevel: number }> = {
+const STYLES: Record<MapStyle, { url: string; subdomains?: string[]; credit: string; maxLevel: number; carto?: boolean }> = {
   dark: {
     url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
     subdomains: ["a", "b", "c", "d"],
+    carto: true,
     credit: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
     maxLevel: 18,
   },
   light: {
     url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
     subdomains: ["a", "b", "c", "d"],
+    carto: true,
     credit: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
     maxLevel: 18,
   },
@@ -45,10 +48,11 @@ const STYLES: Record<MapStyle, { url: string; subdomains?: string[]; credit: str
   },
 };
 
-function styleProvider(style: MapStyle) {
+function styleProvider(style: MapStyle, withKey: boolean) {
   const s = STYLES[style];
+  const url = withKey ? `${s.url}?api_key=${encodeURIComponent(CARTO_API_KEY)}` : s.url;
   return new UrlTemplateImageryProvider({
-    url: s.url,
+    url,
     subdomains: s.subdomains,
     customTags: { r: () => (window.devicePixelRatio > 1.5 ? "@2x" : "") },
     tilingScheme: new WebMercatorTilingScheme(),
@@ -100,9 +104,36 @@ export async function createGlobe(container: HTMLElement, style: MapStyle): Prom
   (viewer.cesiumWidget.creditContainer as HTMLElement).classList.add("credits");
 
   let styleLayer: ImageryLayer | undefined;
+  let currentStyle = style;
+  // If tiles requested with the CARTO key keep failing while none succeed,
+  // the key is not accepted: load the tiles without it for this visit.
+  let cartoKeyRejected = false;
   const setMapStyle = (s: MapStyle) => {
+    currentStyle = s;
     if (styleLayer) viewer.imageryLayers.remove(styleLayer, true);
-    styleLayer = viewer.imageryLayers.addImageryProvider(styleProvider(s));
+    const withKey = !!STYLES[s].carto && !!CARTO_API_KEY && !cartoKeyRejected;
+    const provider = styleProvider(s, withKey);
+    if (withKey) {
+      let ok = 0;
+      let failed = 0;
+      const request = provider.requestImage.bind(provider);
+      provider.requestImage = (x, y, level, req) => {
+        const p = request(x, y, level, req);
+        p?.then(
+          () => void ok++,
+          () => {
+            failed++;
+            if (failed >= 6 && ok === 0 && !cartoKeyRejected && currentStyle === s && styleLayer?.imageryProvider === provider) {
+              cartoKeyRejected = true;
+              console.warn("CARTO-Kacheln mit API-Key schlagen fehl, lade sie ohne Key.");
+              setMapStyle(s);
+            }
+          },
+        );
+        return p;
+      };
+    }
+    styleLayer = viewer.imageryLayers.addImageryProvider(provider);
     if (s === "dark") {
       styleLayer.brightness = 1.25;
       styleLayer.contrast = 1.05;

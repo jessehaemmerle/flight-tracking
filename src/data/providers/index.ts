@@ -2,6 +2,7 @@ import type { AreaQuery, FeedSnapshot } from "../model";
 import { circleBounds, NM_TO_M } from "../../util/geo";
 import { parseOpenSky, parseReadsb } from "./parse";
 import { DemoSimulation } from "./demo";
+import { fetchVia } from "../proxy";
 
 export type LookupKind = "hex" | "callsign" | "reg";
 
@@ -28,7 +29,7 @@ export class HttpError extends Error {
 export async function getJson(url: string, signal: AbortSignal, timeoutMs = 12_000): Promise<unknown> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal;
-  const res = await fetch(url, { signal: combined, headers: { Accept: "application/json" } });
+  const res = await fetchVia(url, { signal: combined, headers: { Accept: "application/json" } });
   if (!res.ok) throw new HttpError(res.status, url);
   return res.json();
 }
