@@ -136,8 +136,10 @@ export class Feed {
     const started = performance.now();
     try {
       const snap = await provider.fetchArea(area, ctrl.signal);
-      if (ctrl.signal.aborted) return;
+      if (ctrl.signal.aborted || provider !== this.provider) return;
       await this.appendExtra(provider, snap, area, ctrl.signal);
+      // The extra lookup swallows aborts; an area or source change wins.
+      if (ctrl.signal.aborted || provider !== this.provider) return;
       this.failures.set(provider.id, 0);
       if (provider.live) this.gotFirstLiveData = true;
       this.emit("snapshot", snap, area);
@@ -219,7 +221,7 @@ export class Feed {
     candidate
       .fetchArea(this.area, ctrl.signal)
       .then(() => {
-        if (this.provider === demo) {
+        if (this.provider === demo && this.mode === "auto") {
           this.downUntil.delete(candidate.id);
           this.switchTo(candidate);
           this.refreshNow();

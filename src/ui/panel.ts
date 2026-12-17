@@ -129,7 +129,7 @@ export class DetailPanel {
       this.ctrl = new AbortController();
       this.details = this.route = this.photo = undefined;
       this.follow = undefined;
-      this.routeState = "none";
+      this.routeState = live && track.state.callsign ? "loading" : "none";
       this.renderSkeleton();
       void this.enrich(track);
     }
@@ -515,8 +515,11 @@ export class DetailPanel {
     if (p) {
       fig.innerHTML = `<img alt="Foto von ${e(this.registration() ?? t.hex)}" referrerpolicy="no-referrer"><figcaption>Foto: ${e(p.photographer ?? "unbekannt")}, <a href="${e(p.link)}" target="_blank" rel="noopener">planespotters.net</a></figcaption>`;
       const img = fig.querySelector("img")!;
+      const hex = t.hex;
       img.addEventListener("load", () => img.classList.add("loaded"));
       img.addEventListener("error", () => {
+        // A late error from a previous aircraft's photo must not clear this one.
+        if (this.track?.hex !== hex || this.photo !== p) return;
         this.photo = undefined;
         this.renderPhoto();
       });

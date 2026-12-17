@@ -251,13 +251,17 @@ export async function fetchAircraftDetails(hex: string, signal?: AbortSignal): P
   if (!/^[0-9a-f]{6}$/i.test(hex)) return undefined;
   const h = hex.toUpperCase();
   return cached(`ac:${h}`, 14 * DAY, 6 * HOUR, async () => {
+    let incomplete = false;
     try {
       const a = parseAdsbdbAircraft(await fetchJson(`https://api.adsbdb.com/v0/aircraft/${h}`, signal));
       if (a) return a;
     } catch {
-      /* fall through to hexdb */
+      incomplete = true; // fall through to hexdb
     }
-    return parseHexdbAircraft(await fetchJson(`https://hexdb.io/api/v1/aircraft/${h}`, signal));
+    const b = parseHexdbAircraft(await fetchJson(`https://hexdb.io/api/v1/aircraft/${h}`, signal));
+    // "Not found" is only cached when every source actually answered.
+    if (!b && incomplete) throw new Error("Flugzeugdaten unvollständig");
+    return b;
   });
 }
 
@@ -276,15 +280,19 @@ export async function fetchRoute(callsign: string, signal?: AbortSignal): Promis
   const cs = callsign.trim().toUpperCase();
   if (!/^[A-Z0-9]{3,8}$/.test(cs)) return undefined;
   return cached(`rt:${cs}`, 6 * HOUR, HOUR, async () => {
+    let incomplete = false;
     try {
       const r = parseAdsbdbRoute(await fetchJson(`https://api.adsbdb.com/v0/callsign/${cs}`, signal));
       if (r) return r;
     } catch {
-      /* fall through */
+      incomplete = true;
     }
     const j = await fetchJson(`https://hexdb.io/api/v1/route/icao/${cs}`, signal);
     const parts = str(j?.route)?.split("-");
-    if (!parts || parts.length < 2) return undefined;
+    if (!parts || parts.length < 2) {
+      if (incomplete) throw new Error("Routendaten unvollständig");
+      return undefined;
+    }
     const [origin, destination] = await Promise.all([hexdbAirport(parts[0], signal), hexdbAirport(parts[parts.length - 1], signal)]);
     if (!origin || !destination) return undefined;
     return { origin, destination, source: "hexdb.io" };

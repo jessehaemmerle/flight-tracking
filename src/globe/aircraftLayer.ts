@@ -11,7 +11,6 @@ import {
   LabelStyle,
   Material,
   Math as CesiumMath,
-  Matrix4,
   Model,
   NearFarScalar,
   PolylineCollection,
@@ -51,10 +50,14 @@ interface Visual {
   label?: Label;
   labelText?: string;
   drop?: Polyline;
+  dropKey?: string;
   trail?: Polyline;
+  trailKey?: string;
   trailVersion?: number;
   model?: Model;
   modelLoading?: boolean;
+  /** Bumped whenever a pending model load becomes obsolete. */
+  modelToken: number;
   wantModel: boolean;
 }
 
@@ -84,7 +87,22 @@ export function shapeOf(track: Track): { shape: Shape; engines: number; lengthM:
 }
 
 const scratchHpr = new HeadingPitchRoll();
-const scratchMatrix = new Matrix4();
+
+// PolylineCollection batches polylines whose materials have equal uniform
+// values, so line colours are quantised to 1000 ft steps. Every polyline keeps
+// its own Material: removing a polyline destroys its material.
+const lineColorCache = new Map<string, Color>();
+function lineColor(altFt: number, onGround: boolean, alpha: number): { key: string; color: Color } {
+  const step = onGround ? -1 : Math.round(altFt / 1000);
+  const key = `${step}:${alpha}`;
+  let color = lineColorCache.get(key);
+  if (!color) {
+    const [r, g, b] = altitudeRgb(step * 1000, onGround);
+    color = new Color(r, g, b, alpha);
+    lineColorCache.set(key, color);
+  }
+  return { key, color };
+}
 
 export interface LayerOptions {
   exaggeration: number;
@@ -154,7 +172,7 @@ export class AircraftLayer {
           track, billboard, iconKey: "", shape, engines, lengthM,
           pos: new Cartesian3(), ground: new Cartesian3(),
           heading: 0, pitch: 0, roll: 0, altFt: 0, colorKey: -1, color: new Color(),
-          visible: true, wantModel: false,
+          visible: true, wantModel: false, modelToken: 0,
         };
         this.visuals.set(hex, v);
       }
@@ -167,9 +185,8 @@ export class AircraftLayer {
         v.lengthM = lengthM;
         v.billboard.setImage(key, aircraftIcon(shape, engines));
         v.billboard.width = v.billboard.height = ICON_SIZE[shape];
-        if (v.model) this.removeModel(v);
+        this.removeModel(v);
       }
-      v.trailVersion = -1;
     }
     this.lastLod = 0;
   }
@@ -211,6 +228,7 @@ export class AircraftLayer {
     if (v.model) this.viewer.scene.primitives.remove(v.model);
     v.model = undefined;
     v.modelLoading = false;
+    v.modelToken++;
   }
 
   heightM(altFt: number) {
@@ -240,6 +258,8 @@ export class AircraftLayer {
         if (v.label) v.label.show = false;
         if (v.drop) v.drop.show = false;
         if (v.trail) v.trail.show = false;
+        const hiddenRing = this.alertRings.get(t.hex);
+        if (hiddenRing) hiddenRing.show = false;
         continue;
       }
       visible++;
@@ -271,7 +291,8 @@ export class AircraftLayer {
           scratchHpr.heading = CesiumMath.toRadians(p.heading - 90);
           scratchHpr.pitch = CesiumMath.toRadians(p.pitch);
           scratchHpr.roll = CesiumMath.toRadians(p.roll);
-          v.model.modelMatrix = Transforms.headingPitchRollToFixedFrame(v.pos, scratchHpr, undefined, undefined, scratchMatrix);
+          // Written into the model's own matrix: Model.modelMatrix is a plain field.
+          Transforms.headingPitchRollToFixedFrame(v.pos, scratchHpr, undefined, undefined, v.model.modelMatrix);
           v.model.color = isSel ? Color.WHITE : v.color;
           v.model.colorBlendAmount = isSel ? 0.05 : 0.42;
           v.model.silhouetteSize = isSel ? 2.5 : isHover ? 1.5 : 0;
@@ -299,6 +320,7 @@ export class AircraftLayer {
             this.alertRings.set(t.hex, b);
             return b;
           })();
+        r.show = true;
         r.position = v.pos;
         r.scale = 1 + 0.25 * Math.sin(now / 180);
       } else if (ring) {
@@ -372,13 +394,14 @@ export class AircraftLayer {
       } else if (v.label) this.removeLabel(v);
       // Drop lines show how high each aircraft flies above the ground.
       if (this.opts.dropLines && detailed && !v.track.state.onGround) {
+        const { key, color } = lineColor(v.altFt, false, isSel ? 0.8 : 0.35);
         if (!v.drop) {
-          v.drop = this.lines.add({
-            positions: [v.pos, v.ground],
-            width: 1,
-            material: Material.fromType("Color", { color: v.color.withAlpha(0.35) }),
-          });
-        } else v.drop.material.uniforms.color = v.color.withAlpha(isSel ? 0.8 : 0.35);
+          v.drop = this.lines.add({ positions: [v.pos, v.ground], width: 1, material: Material.fromType("Color", { color }) });
+          v.dropKey = key;
+        } else if (v.dropKey !== key) {
+          v.drop.material.uniforms.color = color;
+          v.dropKey = key;
+        }
       } else if (v.drop) this.removeDrop(v);
       // Short trails for context; the selected aircraft gets a richer one elsewhere.
       if (this.opts.trails && detailed && !isSel) this.updateTrail(v);
@@ -404,16 +427,22 @@ export class AircraftLayer {
     const start = Math.max(0, h.length - 40);
     const positions: Cartesian3[] = [];
     for (let i = start; i < h.length; i++) positions.push(Cartesian3.fromDegrees(h[i].lon, h[i].lat, this.heightM(h[i].renderAltFt)));
-    const color = v.color.withAlpha(0.5);
-    if (!v.trail) v.trail = this.lines.add({ positions, width: 1.6, material: Material.fromType("Color", { color }) });
-    else {
+    const { key, color } = lineColor(v.altFt, v.track.state.onGround, 0.5);
+    if (!v.trail) {
+      v.trail = this.lines.add({ positions, width: 1.6, material: Material.fromType("Color", { color }) });
+      v.trailKey = key;
+    } else {
       v.trail.positions = positions;
-      v.trail.material.uniforms.color = color;
+      if (v.trailKey !== key) {
+        v.trail.material.uniforms.color = color;
+        v.trailKey = key;
+      }
     }
   }
 
   private async loadModel(v: Visual) {
     v.modelLoading = true;
+    const token = ++v.modelToken;
     const hex = v.track.hex;
     try {
       const model = await Model.fromGltfAsync({
@@ -430,16 +459,15 @@ export class AircraftLayer {
         shadows: ShadowMode.DISABLED,
         show: false,
       });
-      const current = this.visuals.get(hex);
-      if (current !== v || !v.modelLoading) {
+      if (this.visuals.get(hex) !== v || token !== v.modelToken || v.model) {
         model.destroy();
         return;
       }
       v.model = this.viewer.scene.primitives.add(model);
+      v.modelLoading = false;
     } catch (e) {
       console.warn("3D-Modell konnte nicht geladen werden", e);
-    } finally {
-      v.modelLoading = false;
+      if (token === v.modelToken) v.modelLoading = false;
     }
   }
 }

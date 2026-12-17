@@ -40,7 +40,7 @@ export class Track {
   firstSeen: number;
   /** GNSS minus pressure altitude, remembered so gaps in alt_geom don't make the model jump. */
   private geomDelta = 0;
-  private corr = { lat: 0, lon: 0, alt: 0, t0: 0 };
+  private corr = { lat: 0, lon: 0, alt: 0, hdg: 0, t0: 0 };
   keepLongHistory = false;
 
   constructor(state: AircraftState, now: number) {
@@ -96,6 +96,17 @@ export class Track {
   }
 
   update(next: AircraftState, now: number) {
+    // An older fix (another receiver, out-of-order poll) must not pull the
+    // aircraft back; only its non-positional fields are worth keeping.
+    if (next.posTime + 250 < this.state.posTime) {
+      this.state = {
+        ...this.state,
+        callsign: next.callsign ?? this.state.callsign,
+        squawk: next.squawk ?? this.state.squawk,
+        emergency: next.emergency ?? this.state.emergency,
+      };
+      return;
+    }
     const before = this.predict(now);
     // Database fields are not repeated by every provider on every poll.
     const merged: AircraftState = {
@@ -108,7 +119,6 @@ export class Track {
       callsign: next.callsign ?? this.state.callsign,
       category: next.category ?? this.state.category,
     };
-    if (merged.posTime < this.state.posTime) merged.posTime = this.state.posTime;
     this.state = merged;
     this.updateGeomDelta(merged);
     this.pushHistory(merged);
@@ -119,10 +129,11 @@ export class Track {
         lat: before.lat - after.lat,
         lon: angleDiff(after.lon, before.lon),
         alt: before.renderAltFt - after.renderAltFt,
+        hdg: angleDiff(after.heading, before.heading),
         t0: now,
       };
     } else {
-      this.corr = { lat: 0, lon: 0, alt: 0, t0: 0 };
+      this.corr = { lat: 0, lon: 0, alt: 0, hdg: 0, t0: 0 };
     }
   }
 
@@ -185,6 +196,7 @@ export class Track {
       lat: p.lat + this.corr.lat * e,
       lon: p.lon + this.corr.lon * e,
       renderAltFt: Math.max(0, p.renderAltFt + this.corr.alt * e),
+      heading: (((p.heading + this.corr.hdg * e) % 360) + 360) % 360,
     };
   }
 }

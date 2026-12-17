@@ -116,9 +116,10 @@ async function main() {
       rig.stop();
     }
     const t = hex ? tracker.tracks.get(hex) : undefined;
+    const changed = t !== selected;
     selected = t;
     tracker.pinned.clear();
-    selection.clear();
+    if (changed) selection.clear();
     if (!t) {
       layer.selected = undefined;
       feed.extraHex = undefined;
@@ -206,10 +207,15 @@ async function main() {
     }
   });
 
-  feed.on("providerChanged", () => {
-    // Live and simulated aircraft must never be mixed on screen.
-    select(undefined);
-    layer.sync(tracker.tracks, tracker.clear());
+  let wasLive = feed.currentProvider.live;
+  feed.on("providerChanged", (p) => {
+    // Live and simulated aircraft must never be mixed on screen. Failing over
+    // between live sources keeps everything: ICAO addresses are global.
+    if (p.live !== wasLive) {
+      select(undefined);
+      layer.sync(tracker.tracks, tracker.clear());
+    }
+    wasLive = p.live;
     renderAttribution();
   });
 
@@ -361,8 +367,8 @@ async function main() {
         toasts.show(`Kein Flugzeug mit <strong>${e(value)}</strong> gefunden. Es ist vermutlich nicht in der Luft oder außerhalb der Empfangsreichweite.`, { timeoutMs: 7000 });
         return;
       }
-      tracker.ingest({ aircraft: [a], receivedAt: Date.now() }, undefined);
-      layer.sync(tracker.tracks, []);
+      const res = tracker.ingest({ aircraft: [a], receivedAt: Date.now() }, undefined);
+      layer.sync(tracker.tracks, res.removed);
       feed.setArea({ lat: a.lat, lon: a.lon, radiusNm: 150 });
       select(a.hex, { fly: true });
     },
@@ -374,8 +380,8 @@ async function main() {
     void feed.lookup("hex", hex).then((found) => {
       const a = found.find((x) => x.hex === hex);
       if (!a || !pendingDeepLink) return;
-      tracker.ingest({ aircraft: [a], receivedAt: Date.now() }, undefined);
-      layer.sync(tracker.tracks, []);
+      const res = tracker.ingest({ aircraft: [a], receivedAt: Date.now() }, undefined);
+      layer.sync(tracker.tracks, res.removed);
       feed.setArea({ lat: a.lat, lon: a.lon, radiusNm: 150 });
       select(hex, { fly: true });
       pendingDeepLink = undefined;

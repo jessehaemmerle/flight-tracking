@@ -29,7 +29,9 @@ export class CameraRig {
   constructor(viewer: Viewer, layer: AircraftLayer) {
     this.viewer = viewer;
     this.layer = layer;
-    viewer.scene.postUpdate.addEventListener(() => this.tick());
+    // preRender runs after the aircraft layer has moved this frame's models
+    // (it registered first), so the camera never trails by a frame.
+    viewer.scene.preRender.addEventListener(() => this.tick());
   }
 
   private transformFor(hex: string, mode: FollowMode): Matrix4 | undefined {

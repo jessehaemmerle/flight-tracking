@@ -46,6 +46,7 @@ export class SelectionLayer {
   private routeEntities: Entity[] = [];
   private lastKey = "";
   private gradient = wallGradient();
+  private wallAppearance: MaterialAppearance | undefined;
   exaggeration = 1;
 
   constructor(viewer: Viewer) {
@@ -115,13 +116,15 @@ export class SelectionLayer {
               vertexFormat: MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat,
             }),
           }),
-          appearance: new MaterialAppearance({
+          // One appearance (and texture) for every rebuild: Primitive.destroy
+          // does not free appearance materials.
+          appearance: (this.wallAppearance ??= new MaterialAppearance({
             material: Material.fromType("Image", { image: this.gradient, repeat: new Cartesian2(1, 1) }),
             translucent: true,
             faceForward: true,
             flat: true,
             materialSupport: MaterialAppearance.MaterialSupport.TEXTURED,
-          }),
+          })),
           asynchronous: false,
         }),
       );
