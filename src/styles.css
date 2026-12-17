@@ -869,7 +869,7 @@ button {
 /* ------------------------------------------------------------ detail panel */
 
 .panel {
-  background: rgba(12, 22, 38, 0.95);
+  background: #0d1828;
   position: fixed;
   top: calc(66px + var(--safe-top));
   right: 14px;

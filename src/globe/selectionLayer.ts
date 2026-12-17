@@ -22,6 +22,7 @@ import type { Track } from "../data/tracker";
 import type { RouteInfo } from "../data/enrichment";
 import { altitudeRgb, SELECT_COLOR } from "../util/colors";
 import { FT_TO_M } from "../util/geo";
+import { airportByIcao } from "../data/airports";
 
 function wallGradient(): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -164,7 +165,7 @@ export class SelectionLayer {
         position: pos,
         point: { pixelSize: 9, color: Color.fromCssColorString("#0c1626"), outlineColor: magenta, outlineWidth: 3 },
         label: {
-          text: `${ap.iata ?? ap.icao ?? ""}  ${ap.city ?? ap.name}`,
+          text: `${ap.iata ?? ap.icao ?? ""}  ${(ap.icao && airportByIcao.get(ap.icao)?.city) ?? ap.city ?? ap.name}`,
           font: '700 13px "B612", system-ui, sans-serif',
           fillColor: Color.WHITE,
           outlineColor: Color.fromCssColorString("#08101d"),
