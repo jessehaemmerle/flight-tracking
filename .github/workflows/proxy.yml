@@ -1,0 +1,90 @@
+name: Proxy image
+
+on:
+  push:
+    paths: ["proxy/**", ".github/workflows/proxy.yml"]
+  pull_request:
+    paths: ["proxy/**", ".github/workflows/proxy.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -t luftlage-proxy:test proxy
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name proxy --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -p 8080:8080 -e ALLOWED_ORIGINS=https://jessehaemmerle.github.io luftlage-proxy:test
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          test "$(docker inspect -f '{{.Config.User}}' luftlage-proxy:test)" = node
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/evil/x)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:8080/healthz)" = 403
+          curl -s -D - -o /dev/null -H 'Origin: https://jessehaemmerle.github.io' http://127.0.0.1:8080/healthz \
+            | grep -qi '^access-control-allow-origin: https://jessehaemmerle.github.io'
+          for i in $(seq 1 30); do s=$(docker inspect -f '{{.State.Health.Status}}' proxy); [ "$s" = healthy ] && break; sleep 2; done
+          echo "health: $s"; test "$s" = healthy
+
+      - name: Live requests through the proxy (informational)
+        continue-on-error: true
+        run: |
+          for path in adsblol/v2/point/48.2/16.4/60 adsbfi/v3/lat/48.2/lon/16.4/dist/60 \
+                      adsbdb/aircraft/440C9B planespotters/hex/440C9B; do
+            out=$(curl -s -m 15 -o /tmp/body -w '%{http_code} %{size_download}' -H 'Origin: https://jessehaemmerle.github.io' "http://127.0.0.1:8080/$path")
+            echo "::notice title=Proxy $path::HTTP/bytes $out, start: $(head -c 160 /tmp/body | tr -d '\n')"
+            sleep 1.2
+          done
+          docker logs proxy | tail -20
+
+      - name: Do the providers allow browser requests? (informational)
+        continue-on-error: true
+        run: |
+          for url in https://api.adsb.lol/v2/point/48.2/16.4/60 https://api.airplanes.live/v2/point/48.2/16.4/60 \
+                     https://opendata.adsb.fi/api/v3/lat/48.2/lon/16.4/dist/60 \
+                     "https://opensky-network.org/api/states/all?lamin=48&lomin=16&lamax=48.5&lomax=16.5" \
+                     https://api.adsbdb.com/v0/aircraft/440C9B https://hexdb.io/api/v1/aircraft/440C9B \
+                     https://api.planespotters.net/pub/photos/hex/440C9B; do
+            h=$(curl -s -m 15 -D - -o /dev/null -H 'Origin: https://jessehaemmerle.github.io' "$url" | tr -d '\r')
+            status=$(echo "$h" | head -1)
+            acao=$(echo "$h" | grep -i '^access-control-allow-origin:' | head -1)
+            echo "::notice title=CORS $(echo "$url" | cut -d/ -f3)::${status:-no response} | ${acao:-no Access-Control-Allow-Origin header}"
+            sleep 1.2
+          done
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/flight-tracking-proxy
+          tags: |
+            type=raw,value=latest
+            type=sha
+      - uses: docker/build-push-action@v6
+        with:
+          context: proxy
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

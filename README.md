@@ -21,6 +21,8 @@ Die Seite ist rein statisch und fragt alle Daten direkt im Browser ab.
 | Fotos | [planespotters.net](https://www.planespotters.net) | Fotograf und Link werden angezeigt. |
 | Karten | CARTO (OpenStreetMap), Esri World Imagery, Natural Earth II | Der öffentliche CARTO-Key steht in `src/config.ts` und lässt sich beim Build mit `VITE_CARTO_API_KEY` ersetzen. Lehnt CARTO den Key ab, lädt die Seite die Kacheln ohne Key. Natural Earth II ist eingebaut und dient als Rückfallebene. |
 
+Lassen die Anbieter direkte Anfragen aus dem Browser nicht zu, hilft der Proxy in [`proxy/`](proxy/README.md): ein kleiner Docker-Container, der die Anfragen weiterleitet, zwischenspeichert und die Anfragelimits einhält. Die Seite fragt zuerst über `https://flights.apps.haemmerle.cloud` an (einstellbar mit `VITE_PROXY_URL`, leer schaltet den Proxy ab) und direkt, wenn der Proxy nicht erreichbar ist.
+
 Ist keine Live-Quelle erreichbar (z. B. offline), zeigt die Seite deutlich gekennzeichnete simulierte Flüge und prüft im Hintergrund jede Minute, ob eine Live-Quelle wieder antwortet. Abgefragt wird immer der sichtbare Ausschnitt (bis 250 NM Radius). Im Hintergrund-Tab pausiert die Abfrage.
 
 Die Nutzungsbedingungen der Quellen gelten: adsb.lol steht unter ODbL 1.0, airplanes.live und adsb.fi erlauben nur nicht-kommerzielle Nutzung. Schriften werden selbst ausgeliefert. Beim Laden von Daten, Kacheln und Fotos sehen die jeweiligen Anbieter die IP-Adresse des Browsers.
@@ -40,6 +42,7 @@ Benötigt Node.js 20.19 oder neuer. Aufbau:
 - `src/data/` Anbieter und Parser (`providers/`), Positions-Extrapolation (`tracker.ts`), Failover (`feed.ts`), Anreicherung (`enrichment.ts`), Typ-, Länder- und Airline-Daten
 - `src/globe/` Cesium-Globus, Flugzeug-Layer mit Detailstufen, prozedural erzeugte 3D-Modelle (`glb.ts`), Auswahl-Spur und Route, Kamera
 - `src/ui/` Detailpanel, Höhenleiste, Suche, Einstellungen
+- `proxy/` Docker-Container für den Proxy (siehe [proxy/README.md](proxy/README.md))
 
 Die 3D-Modelle werden zur Laufzeit aus parametrischen Flugzeugformen als glTF erzeugt, es gibt keine Binärdateien im Repository.
 
