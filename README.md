@@ -19,7 +19,7 @@ Die Seite ist rein statisch und fragt alle Daten direkt im Browser ab.
 | Positionen | [adsb.lol](https://adsb.lol), [airplanes.live](https://airplanes.live), [adsb.fi](https://adsb.fi), [OpenSky Network](https://opensky-network.org) | In dieser Reihenfolge. Fällt eine Quelle aus oder ist ihr Anfragelimit erreicht, wechselt die Seite automatisch zur nächsten. |
 | Flugzeug & Route | [adsbdb](https://www.adsbdb.com), Ersatz: [hexdb.io](https://hexdb.io) | Ergebnisse werden im Browser zwischengespeichert. |
 | Fotos | [planespotters.net](https://www.planespotters.net) | Fotograf und Link werden angezeigt. |
-| Karten | CARTO (OpenStreetMap), Esri World Imagery, Natural Earth II | Natural Earth II ist eingebaut und dient als Rückfallebene. |
+| Karten | CARTO (OpenStreetMap), Esri World Imagery, Natural Earth II | Der öffentliche CARTO-Key steht in `src/config.ts` und lässt sich beim Build mit `VITE_CARTO_API_KEY` ersetzen. Lehnt CARTO den Key ab, lädt die Seite die Kacheln ohne Key. Natural Earth II ist eingebaut und dient als Rückfallebene. |
 
 Ist keine Live-Quelle erreichbar (z. B. offline), zeigt die Seite deutlich gekennzeichnete simulierte Flüge und prüft im Hintergrund jede Minute, ob eine Live-Quelle wieder antwortet. Abgefragt wird immer der sichtbare Ausschnitt (bis 250 NM Radius). Im Hintergrund-Tab pausiert die Abfrage.
 
